@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Drag & Drop — 4 Columns</title>
+<style>
+  /* ============================
+     Basic layout & reset
+     ============================ */
+  :root{
+    --gap: 12px;
+    --col-bg: #f7f9fb;
+    --col-border: #e0e6eb;
+    --box-bg: #ffffff;
+    --accent: #2563eb;
+    --shadow: rgba(0,0,0,0.08);
+    --radius: 10px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%; margin:0; font-family:Inter, system-ui, Arial; background:#f1f5f9; color:#0f172a}
+  .container{
+    max-width:1100px;
+    margin:28px auto;
+    padding:18px;
+  }
+
+  /* Header */
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:14px;
+  }
+  header h1{font-size:18px; margin:0}
+  header p{margin:0; color:#475569; font-size:13px}
+
+  /* Columns grid */
+  .cols{
+    display:grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap:var(--gap);
+  }
+
+  .col{
+    background:linear-gradient(180deg,var(--col-bg),#ffffff);
+    border:1px solid var(--col-border);
+    min-height:320px;
+    padding:12px;
+    border-radius:12px;
+    position:relative; /* important: boxes will be positioned relative to column */
+    overflow:auto;
+    box-shadow: 0 1px 2px var(--shadow);
+  }
+
+  .col-header{
+    font-size:13px;
+    font-weight:600;
+    margin-bottom:8px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    color:#0f172a;
+  }
+  .col-count{font-size:12px;color:#64748b;font-weight:500}
+
+  /* Boxes (draggables) */
+  .box{
+    width:180px;
+    min-height:54px;
+    padding:10px 12px;
+    margin-bottom:12px; /* used when non-absolute; but we set inline style top/left for positioned boxes */
+    background:var(--box-bg);
+    border-radius:10px;
+    border:1px solid #e6eef8;
+    box-shadow: 0 6px 18px rgba(15,23,42,0.05);
+    cursor:grab;
+    user-select:none;
+    position:absolute; /* will be toggled dynamically if needed */
+    display:flex;
+    align-items:center;
+    gap:10px;
+    transition:box-shadow .12s, transform .08s;
+  }
+  .box.dragging{
+    cursor:grabbing;
+    transform:scale(1.02);
+    box-shadow: 0 18px 40px rgba(2,6,23,0.12);
+  }
+  .box .dot{
+    width:10px;height:10px;border-radius:50%;background:var(--accent);flex:0 0 10px;
+  }
+  .note{
+    margin-top:12px;color:#475569;font-size:13px;
+  }
+
+  /* Small screens: collapse to 2 columns */
+  @media (max-width:880px){ .cols{grid-template-columns:repeat(2,1fr);} .box{width:150px} }
+  @media (max-width:520px){ .cols{grid-template-columns:repeat(1,1fr);} .box{width:100%; left:0 !important; } .col{min-height:220px} }
+
+  /* Visual helper for drop placeholders (optional) */
+  .col.highlight{
+    outline: 2px dashed rgba(37,99,235,0.18);
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Drag & Drop — 4 Columns</h1>
+        <p>اسحب المربعات وإفلتها في أي مكان داخل أي عمود. المواقع تُحفظ بصيغة موضعيّة داخل العمود.</p>
+      </div>
+      <div>
+        <small style="color:#334155">Lightweight • Touch-friendly • No external libs</small>
+      </div>
+    </header>
+
+    <div class="cols" id="cols">
+      <section class="col" data-col="1" aria-label="Column 1">
+        <div class="col-header"><span>Column 1</span><span class="col-count" data-count>3</span></div>
+        <!-- Boxes start inside column 1 -->
+        <div class="box" data-id="b1" style="left:12px; top:48px;">
+          <div class="dot"></div>
+          <div><strong>Box 1</strong><div style="font-size:12px;color:#64748b">Draggable item</div></div>
+        </div>
+
+        <div class="box" data-id="b2" style="left:12px; top:120px;">
+          <div class="dot"></div>
+          <div><strong>Box 2</strong><div style="font-size:12px;color:#64748b">Draggable item</div></div>
+        </div>
+
+        <div class="box" data-id="b3" style="left:12px; top:192px;">
+          <div class="dot"></div>
+          <div><strong>Box 3</strong><div style="font-size:12px;color:#64748b">Draggable item</div></div>
+        </div>
+      </section>
+
+      <section class="col" data-col="2" aria-label="Column 2">
+        <div class="col-header"><span>Column 2</span><span class="col-count" data-count>0</span></div>
+      </section>
+
+      <section class="col" data-col="3" aria-label="Column 3">
+        <div class="col-header"><span>Column 3</span><span class="col-count" data-count>0</span></div>
+      </section>
+
+      <section class="col" data-col="4" aria-label="Column 4">
+        <div class="col-header"><span>Column 4</span><span class="col-count" data-count>0</span></div>
+      </section>
+    </div>
+
+    <p class="note">Double-click a box to reset it back to Column 1. (This helper is included for testing.)</p>
+  </div>
+
+<script>
+/*
+  Vanilla JS drag & drop with free positioning inside columns.
+  - Boxes are positioned absolutely relative to their parent column.
+  - Supports mouse + touch.
+  - Keeps the element where dropped (sets left/top relative to column).
+  - Ensures box stays within column bounds.
+*/
+
+/* --- Helpers --- */
+const qs = (s, ctx=document) => ctx.querySelector(s);
+const qsa = (s, ctx=document) => Array.from(ctx.querySelectorAll(s));
+
+/* --- State --- */
+let dragging = null; // { el, startX, startY, origLeft, origTop, colEl, offsetX, offsetY }
+const cols = qsa('.col');
+const boxes = qsa('.box');
+
+/* Initialize boxes to be children of their current column and positioned absolutely.
+   (They are already in DOM inside col1 with inline left/top in this example.) */
+function updateCounts(){
+  cols.forEach(col=>{
+    const countEl = col.querySelector('[data-count]');
+    const n = col.querySelectorAll('.box').length;
+    if(countEl) countEl.textContent = n;
+  });
+}
+updateCounts();
+
+/* Utility: get pointer coordinates (works for mouse & touch) */
+function getPointer(e){
+  if(e.touches && e.touches[0]) return {x: e.touches[0].clientX, y: e.touches[0].clientY};
+  return {x: e.clientX, y: e.clientY};
+}
+
+/* Ensure an element is absolutely positioned relative to its column.
+   If it isn't yet, convert its flow position into absolute with same visual placement. */
+function ensureAbsolute(el){
+  const parent = el.parentElement;
+  if (getComputedStyle(el).position !== 'absolute') {
+    // compute current bounding boxes
+    const parentRect = parent.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    // compute left/top relative to parent
+    const left = rect.left - parentRect.left + parent.scrollLeft;
+    const top = rect.top - parentRect.top + parent.scrollTop;
+    // set styles
+    el.style.position = 'absolute';
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    // remove margin-bottom to avoid layout shift
+    el.style.marginBottom = '0px';
+  }
+}
+
+/* Start dragging */
+function startDrag(e, el){
+  e.preventDefault();
+  // support only primary touch/button
+  if(e.button && e.button !== 0) return;
+  const pointer = getPointer(e);
+  const col = el.closest('.col');
+
+  // ensure element is absolutely positioned inside its current column
+  ensureAbsolute(el);
+
+  const rect = el.getBoundingClientRect();
+  const colRect = col.getBoundingClientRect();
+
+  dragging = {
+    el,
+    startX: pointer.x,
+    startY: pointer.y,
+    origLeft: parseFloat(el.style.left || 0),
+    origTop: parseFloat(el.style.top || 0),
+    colEl: col,
+    offsetX: pointer.x - rect.left,
+    offsetY: pointer.y - rect.top
+  };
+
+  // visual feedback
+  el.classList.add('dragging');
+  el.style.zIndex = 9999;
+
+  // highlight potential drop columns
+  cols.forEach(c=>c.classList.add('highlight'));
+}
+
+/* During dragging: move element following pointer */
+function onMove(e){
+  if(!dragging) return;
+  e.preventDefault();
+  const pointer = getPointer(e);
+  const dx = pointer.x - dragging.startX;
+  const dy = pointer.y - dragging.startY;
+
+  // compute new absolute position relative to current containing column
+  // but we allow switching columns while dragging — so compute position in viewport and then position relative to target column
+  const el = dragging.el;
+  const newLeftViewport = pointer.x - dragging.offsetX;
+  const newTopViewport  = pointer.y - dragging.offsetY;
+
+  // find which column is under pointer (drop target)
+  const targetCol = cols.find(c=>{
+    const r = c.getBoundingClientRect();
+    return (pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom);
+  });
+
+  // If over a column, compute left/top relative to that column and move the element there (temporarily appended)
+  if(targetCol){
+    // append element to target column (if not already)
+    if(el.parentElement !== targetCol){
+      // convert current viewport left/top to coordinates relative to new column
+      const targetRect = targetCol.getBoundingClientRect();
+      const leftRel = newLeftViewport - targetRect.left + targetCol.scrollLeft;
+      const topRel  = newTopViewport - targetRect.top + targetCol.scrollTop;
+      // move element in DOM
+      targetCol.appendChild(el);
+      // set position
+      el.style.left = leftRel + 'px';
+      el.style.top  = topRel + 'px';
+      dragging.colEl = targetCol;
+    } else {
+      // same column: position relative to its rect
+      const colRect = targetCol.getBoundingClientRect();
+      const leftRel = newLeftViewport - colRect.left + targetCol.scrollLeft;
+      const topRel  = newTopViewport - colRect.top + targetCol.scrollTop;
+      el.style.left = leftRel + 'px';
+      el.style.top  = topRel + 'px';
+    }
+  } else {
+    // not over any column: still move element with viewport coords (we keep it in previous column but allow it to move outside visually)
+    el.style.left = newLeftViewport + 'px';
+    el.style.top  = newTopViewport + 'px';
+  }
+
+  // keep element within column bounds (clamp)
+  clampToColumn(el, dragging.colEl);
+}
+
+/* End drag: finalize position inside the column and cleanup */
+function endDrag(e){
+  if(!dragging) return;
+  const el = dragging.el;
+  // final clamp
+  clampToColumn(el, dragging.colEl);
+
+  // cleanup
+  el.classList.remove('dragging');
+  el.style.zIndex = '';
+  cols.forEach(c=>c.classList.remove('highlight'));
+
+  // update counts
+  updateCounts();
+
+  dragging = null;
+}
+
+/* Keep the box inside its column visible area */
+function clampToColumn(el, col){
+  if(!col || !el) return;
+  const colRect = col.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+
+  // compute left/top relative to col (keep scroll)
+  let left = elRect.left - colRect.left + col.scrollLeft;
+  let top  = elRect.top  - colRect.top  + col.scrollTop;
+
+  // clamp using column inner width/height minus element size with small padding
+  const padding = 8;
+  const maxLeft = Math.max(0, col.clientWidth - elRect.width - padding);
+  const maxTop  = Math.max(0, col.scrollHeight - elRect.height - padding);
+
+  if(left < 0) left = 6;
+  if(top  < 0) top  = 6;
+  if(left > maxLeft) left = maxLeft;
+  if(top  > maxTop)  top  = maxTop;
+
+  el.style.left = left + 'px';
+  el.style.top  = top + 'px';
+}
+
+/* Attach handlers to boxes */
+boxes.forEach(box=>{
+  // Mouse
+  box.addEventListener('mousedown', (e)=> startDrag(e, box));
+  // Touch
+  box.addEventListener('touchstart', (e)=> startDrag(e, box), {passive:false});
+
+  // double-click helper to reset to column 1 (for testing/demo)
+  box.addEventListener('dblclick', ()=>{
+    const col1 = document.querySelector('.col[data-col="1"]');
+    if(!col1) return;
+    // position in col1 in a stacked area
+    col1.appendChild(box);
+    box.style.position = 'absolute';
+    box.style.left = '12px';
+    // find a free vertical spot: compute based on existing boxes
+    const existing = Array.from(col1.querySelectorAll('.box')).filter(b=>b!==box);
+    const y = 48 + existing.length * 72;
+    box.style.top = y + 'px';
+    updateCounts();
+  });
+});
+
+/* Global move & up listeners */
+window.addEventListener('mousemove', onMove);
+window.addEventListener('touchmove', onMove, {passive:false});
+window.addEventListener('mouseup', endDrag);
+window.addEventListener('touchend', endDrag);
+window.addEventListener('touchcancel', endDrag);
+
+/* Accessibility: allow keyboard arrow nudging when a box is focused */
+boxes.forEach(b=>{
+  b.tabIndex = 0;
+  b.addEventListener('keydown', (e)=>{
+    const step = e.shiftKey ? 20 : 8;
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();
+      ensureAbsolute(b);
+      let left = parseFloat(b.style.left || 0);
+      let top  = parseFloat(b.style.top || 0);
+      if(e.key === 'ArrowUp') top -= step;
+      if(e.key === 'ArrowDown') top += step;
+      if(e.key === 'ArrowLeft') left -= step;
+      if(e.key === 'ArrowRight') left += step;
+      b.style.left = left + 'px';
+      b.style.top  = top  + 'px';
+      clampToColumn(b, b.parentElement);
+    }
+  });
+});
+
+/* Optional: make columns scroll to show item while dragging near edges (basic) */
+function maybeScrollColumn(col, pointerY){
+  const rect = col.getBoundingClientRect();
+  const topEdge = rect.top + 40;
+  const bottomEdge = rect.bottom - 40;
+  const speed = 8;
+  if(pointerY < topEdge) { col.scrollTop -= speed; }
+  else if(pointerY > bottomEdge) { col.scrollTop += speed; }
+}
+
+/* Integrate scrolling while moving (to keep item visible) */
+function onMove(e){
+  if(!dragging) return;
+  e.preventDefault();
+  const pointer = getPointer(e);
+  const el = dragging.el;
+  const newLeftViewport = pointer.x - dragging.offsetX;
+  const newTopViewport  = pointer.y - dragging.offsetY;
+
+  const targetCol = cols.find(c=>{
+    const r = c.getBoundingClientRect();
+    return (pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom);
+  });
+
+  if(targetCol){
+    if(el.parentElement !== targetCol){
+      const targetRect = targetCol.getBoundingClientRect();
+      const leftRel = newLeftViewport - targetRect.left + targetCol.scrollLeft;
+      const topRel  = newTopViewport - targetRect.top + targetCol.scrollTop;
+      targetCol.appendChild(el);
+      el.style.left = leftRel + 'px';
+      el.style.top  = topRel + 'px';
+      dragging.colEl = targetCol;
+    } else {
+      const colRect = targetCol.getBoundingClientRect();
+      const leftRel = newLeftViewport - colRect.left + targetCol.scrollLeft;
+      const topRel  = newTopViewport - colRect.top + targetCol.scrollTop;
+      el.style.left = leftRel + 'px';
+      el.style.top  = topRel + 'px';
+    }
+    maybeScrollColumn(targetCol, pointer.y);
+  } else {
+    // free-mouse area (rare): move relative to original column's viewport
+    const origColRect = dragging.colEl.getBoundingClientRect();
+    el.style.left = newLeftViewport - origColRect.left + dragging.colEl.scrollLeft + 'px';
+    el.style.top  = newTopViewport  - origColRect.top  + dragging.colEl.scrollTop  + 'px';
+  }
+
+  clampToColumn(el, dragging.colEl);
+}
+</script>
+</body>
+</html>
